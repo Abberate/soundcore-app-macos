@@ -88,6 +88,8 @@ enum Msg {
 pub struct SessionHandle {
     tx: Sender<Msg>,
     snap: Arc<Mutex<Snapshot>>,
+    /// Receives one message (or disconnects) when the session thread has ended.
+    done: Receiver<()>,
 }
 
 type Repaint = Arc<dyn Fn() + Send + Sync>;
@@ -113,11 +115,15 @@ impl SessionHandle {
             demo,
         }));
         let engine = Engine::new(snap.clone(), repaint, tx.clone(), demo);
+        let (done_tx, done) = crossbeam_channel::bounded(1);
         std::thread::Builder::new()
             .name("soundcore-session".into())
-            .spawn(move || engine.run(rx))
+            .spawn(move || {
+                engine.run(rx);
+                let _ = done_tx.send(());
+            })
             .expect("session thread");
-        Self { tx, snap }
+        Self { tx, snap, done }
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -136,8 +142,11 @@ impl SessionHandle {
         let _ = self.tx.send(Msg::Act(a));
     }
 
+    /// Stops the session thread and waits for it (bounded: the thread may itself be
+    /// waiting for the main thread, which is the one calling this).
     pub fn shutdown(&self) {
         let _ = self.tx.send(Msg::Shutdown);
+        let _ = self.done.recv_timeout(Duration::from_millis(400));
     }
 }
 

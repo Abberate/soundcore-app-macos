@@ -1,4 +1,4 @@
-SOUNDCORE APP pour macOS — version 1.1.2
+SOUNDCORE APP pour macOS — version 1.1.3
 Application compagnon pour casques et écouteurs soundcore.
 
 APPLICATION NON OFFICIELLE ET NON HOMOLOGUÉE : elle n'est ni développée, ni
@@ -28,8 +28,16 @@ CE QUE FAIT L'APP
   8 bandes (±6 dB) quand il le permet.
 - Informations : modèle, firmware, numéro de série, adresse Bluetooth.
 - Barre des menus : fermer la fenêtre ne quitte pas l'app. Elle reste en
-  haut de l'écran avec la batterie et le contrôle du bruit. « Ouvrir »
-  ramène la fenêtre, « Quitter » (ou ⌘Q) ferme l'app.
+  haut de l'écran ; un clic sur son icône ouvre un panneau avec la
+  batterie et le contrôle du bruit. « Ouvrir » ramène la fenêtre,
+  « Quitter » (ou ⌘Q) ferme l'app.
+
+NOUVEAU DANS LA 1.1.3
+- Panneau de la barre des menus redessiné : appareil et état de
+  connexion, jauges de batterie, grandes tuiles pour le contrôle du
+  bruit, mode clair et sombre.
+- Quitter l'app ne provoque plus de rapport de plantage : la connexion
+  Bluetooth est refermée proprement avant la fin.
 - 5 langues (français, anglais, espagnol, allemand, italien), mode clair
   et sombre.
 
@@ -59,7 +67,7 @@ CRÉDITS
 
 -----------------------------------------------------------------------
 
-SOUNDCORE APP for macOS — version 1.1.2
+SOUNDCORE APP for macOS — version 1.1.3
 Companion app for soundcore headphones and earbuds.
 
 UNOFFICIAL, NON-CERTIFIED APP: not developed, affiliated with, endorsed or
@@ -87,8 +95,14 @@ WHAT IT DOES
   it allows one.
 - Details: model, firmware, serial number, Bluetooth address.
 - Menu bar: closing the window doesn't quit the app. It stays at the top
-  of the screen with the battery and noise control. "Open" brings the
-  window back, "Quit" (or ⌘Q) quits.
+  of the screen; clicking its icon opens a panel with the battery and
+  noise control. "Open" brings the window back, "Quit" (or ⌘Q) quits.
+
+NEW IN 1.1.3
+- Redesigned menu bar panel: device and connection state, battery
+  gauges, large noise control tiles, light and dark.
+- Quitting no longer triggers a crash report: the Bluetooth link is
+  closed cleanly before the app ends.
 - 5 languages (English, French, Spanish, German, Italian), light and dark.
 
 INSTALL

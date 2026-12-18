@@ -51,6 +51,23 @@ fn main() -> eframe::Result {
         let _ = std::fs::write(out, soundcore_app::ui::art::menu_bar_png());
         return Ok(());
     }
+    // Development aid: render the menu bar panel (demo device) to `<path>-light.png` and
+    // `<path>-dark.png`, then quit.
+    if let Ok(out) = std::env::var("SOUNDCORE_DUMP_PANEL") {
+        soundcore_app::ui::use_language(std::env::var("SOUNDCORE_LANG").ok().as_deref());
+        let session = soundcore_app::session::SessionHandle::spawn_demo(|| {});
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        let model = soundcore_app::ui::menu_model(&session.snapshot());
+        soundcore_app::menubar::set_app_icon(include_bytes!("../../../packaging/icon_1024.png"));
+        for (dark, suffix) in [(false, "light"), (true, "dark")] {
+            if let Some(png) =
+                soundcore_app::menubar::render_png(model.clone(), soundcore_app::ui::MENU_ACCENT, dark)
+            {
+                let _ = std::fs::write(format!("{out}-{suffix}.png"), png);
+            }
+        }
+        return Ok(());
+    }
     if let Some(out) = std::env::var_os("SOUNDCORE_DMG_BG") {
         // Installer artwork (see scripts/make_dmg.sh).
         let options = eframe::NativeOptions {
@@ -90,9 +107,23 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     let demo = demo();
-    eframe::run_native(
+    let result = eframe::run_native(
         soundcore_app::ui::APP_NAME,
         options,
         Box::new(move |cc| Ok(Box::new(soundcore_app::ui::SoundcoreApp::new(cc, demo)))),
-    )
+    );
+    // Settings are saved and every Bluetooth and AppKit object is released by now (see
+    // `on_exit`). Leave without running exit-time destructors and handlers, which raced
+    // with IOBluetooth's own teardown.
+    if let Err(e) = &result {
+        eprintln!("{e}");
+    }
+    quit_now(if result.is_ok() { 0 } else { 1 })
+}
+
+fn quit_now(code: i32) -> ! {
+    unsafe extern "C" {
+        fn _exit(code: i32) -> !;
+    }
+    unsafe { _exit(code) }
 }

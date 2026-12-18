@@ -181,6 +181,7 @@ impl SoundcoreApp {
             app.menubar = crate::menubar::install(
                 &cc.egui_ctx,
                 &art::menu_bar_png(),
+                MENU_ACCENT,
                 Box::new(move || menu_model(&s1.snapshot())),
                 Box::new(move |action| {
                     if let Some(m) = ambient_from_action(action) {
@@ -937,7 +938,13 @@ impl eframe::App for SoundcoreApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        // Tear down in order on the main thread: the session thread first, then any RFCOMM
+        // channel it left, then the status item, so nothing calls back into freed objects
+        // while the process ends.
         self.session.shutdown();
+        #[cfg(target_os = "macos")]
+        soundcore_bt::close_all();
+        crate::menubar::uninstall();
     }
 }
 
@@ -967,67 +974,76 @@ fn ambient_from_action(a: u32) -> Option<AmbientMode> {
     }
 }
 
-/// What the menu bar item shows: device, battery and noise control.
-fn menu_model(snap: &Snapshot) -> crate::menubar::Model {
-    use crate::menubar::Line;
+/// Menu bar panel accent (the window's light-theme accent).
+pub const MENU_ACCENT: crate::menubar::Accent =
+    crate::menubar::Accent(0x15 as f64 / 255.0, 0x76 as f64 / 255.0, 1.0);
+
+/// What the menu bar panel shows: device, batteries and noise control.
+pub fn menu_model(snap: &Snapshot) -> crate::menubar::Model {
+    use crate::menubar::{Choice, Gauge, Glyph, Link, Model};
     let st = &snap.state;
-    let mut lines = Vec::new();
-    match &snap.target {
-        None => lines.push(Line::Info(t(T::MenuNoDevice).to_string())),
-        Some(target) => {
-            let status = if snap.phase == Phase::Ready {
-                t(T::Connected)
-            } else {
-                t(T::NotConnected)
-            };
-            lines.push(Line::Info(format!("{} · {status}", target.name)));
-            let b = st.batteries;
-            let pct = |l: Option<soundcore_protocol::Level>, case: bool| {
-                l.map(|l| {
-                    let scale = if case { st.caps.case } else { st.caps.battery };
-                    format!(
-                        "{} %{}",
-                        scale.percent(l.level),
-                        if l.charging { " ⚡" } else { "" }
-                    )
-                })
-            };
-            if b.is_dual() {
-                let parts: Vec<String> = [
-                    (t(T::Left), pct(b.left, false)),
-                    (t(T::Right), pct(b.right, false)),
-                    (t(T::Case), pct(b.case, true)),
-                ]
-                .into_iter()
-                .filter_map(|(label, v)| v.map(|v| format!("{label} {v}")))
-                .collect();
-                lines.push(Line::Info(parts.join(" · ")));
-            } else if let Some(v) = pct(b.single, false) {
-                lines.push(Line::Info(format!("{} {v}", t(T::Battery))));
-            }
-            if !st.caps.ambient_modes.is_empty() {
-                lines.push(Line::Separator);
-                let current = st.sound_modes.map(|m| m.ambient);
-                let enabled = snap.phase == Phase::Ready && st.can_write_sound_modes();
-                for m in st.caps.ambient_modes {
-                    let title = match m {
-                        AmbientMode::NoiseCanceling => t(T::ModeAnc),
-                        AmbientMode::Normal => t(T::ModeNormal),
-                        AmbientMode::Transparency => t(T::ModeTransparency),
-                    };
-                    lines.push(Line::Item {
-                        title: title.to_string(),
-                        checked: current == Some(*m),
-                        enabled,
-                        action: ambient_action(*m),
-                    });
-                }
-            }
-        }
-    }
-    crate::menubar::Model {
-        lines,
+    let mut model = Model {
+        title: APP_NAME.to_string(),
+        status: t(T::MenuNoDevice).to_string(),
+        link: Link::Disconnected,
+        gauges: Vec::new(),
+        choices_title: t(T::NoiseControl).to_string(),
+        choices: Vec::new(),
+        switches: Vec::new(),
         open: t(T::MenuOpen).to_string(),
         quit: t(T::MenuQuit).to_string(),
+    };
+    let Some(target) = &snap.target else {
+        return model;
+    };
+    model.title = target.name.clone();
+    (model.link, model.status) = match snap.phase {
+        Phase::Ready => (Link::Connected, t(T::Connected).to_string()),
+        Phase::Connecting | Phase::Loading => (Link::Connecting, t(T::PhaseConnecting).to_string()),
+        _ => (Link::Disconnected, t(T::NotConnected).to_string()),
+    };
+    if snap.phase != Phase::Ready {
+        return model;
     }
+    let b = st.batteries;
+    let gauge = |label: T, l: Option<soundcore_protocol::Level>, case: bool| {
+        l.map(|l| {
+            let scale = if case { st.caps.case } else { st.caps.battery };
+            Gauge {
+                label: t(label).to_string(),
+                percent: Some(scale.percent(l.level).min(100)),
+                charging: l.charging,
+            }
+        })
+    };
+    if b.is_dual() {
+        model.gauges.extend(
+            [
+                gauge(T::Left, b.left, false),
+                gauge(T::Right, b.right, false),
+                gauge(T::Case, b.case, true),
+            ]
+            .into_iter()
+            .flatten(),
+        );
+    } else if let Some(g) = gauge(T::Battery, b.single, false) {
+        model.gauges.push(g);
+    }
+    let current = st.sound_modes.map(|m| m.ambient);
+    let enabled = st.can_write_sound_modes();
+    for m in st.caps.ambient_modes {
+        let (label, glyph) = match m {
+            AmbientMode::NoiseCanceling => (T::ModeAnc, Glyph::NoiseCancelling),
+            AmbientMode::Normal => (T::ModeNormal, Glyph::Off),
+            AmbientMode::Transparency => (T::ModeTransparency, Glyph::Transparency),
+        };
+        model.choices.push(Choice {
+            label: t(label).to_string(),
+            glyph,
+            selected: current == Some(*m),
+            enabled,
+            action: ambient_action(*m),
+        });
+    }
+    model
 }
